@@ -1,0 +1,5 @@
+# 统一换行策略
+* text=auto
+
+# 批处理脚本必须保持 CRLF，否则 goto/中文可能异常
+*.bat text eol=crlf
