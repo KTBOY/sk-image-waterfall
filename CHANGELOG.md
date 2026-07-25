@@ -6,6 +6,16 @@
 
 ## [未发布]
 
+### 新增
+
+- 新增 `发布组件.bat` 一键发布脚本（自动切官方源、检查/唤起登录、拦截重复版本、演练确认、浏览器安全密钥发布、线上验证）
+- 新增 GitHub Actions 工作流 `.github/workflows/publish.yml`：推送 main 自动发版，通过 npm Trusted Publisher（OIDC）免 token / 免 OTP 发布
+- 新增 `scripts/release.mjs` 自动发版脚本：按提交信息判定版本级别（feat→minor、fix→patch、BREAKING→major），自动升版本并归档修改日志
+
+### 变更
+
+- `组件发布流程.md` 补充：安全密钥（passkey）2FA 的发布方式说明、发布组件.bat 用法、CI/CD 自动发布章节
+
 ## [1.0.0] - 2026-07-25
 
 ### 新增

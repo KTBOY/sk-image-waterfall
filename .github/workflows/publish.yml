@@ -1,0 +1,62 @@
+name: Publish to npm
+
+# 触发条件：
+# 1. push 到 main 且改动了「会影响 npm 包」的文件 → 自动发版
+# 2. 手动触发（Actions 页面 Run workflow）→ 可指定升级级别
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'miniprogram_dist/**'
+      - 'package.json'
+      - 'README.md'
+      - 'LICENSE'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: '版本升级级别（auto=按提交信息自动判断）'
+        type: choice
+        default: auto
+        options: [auto, patch, minor, major]
+
+# OIDC Trusted Publisher 必需的权限：
+#   id-token: write  → 生成 OIDC 令牌给 npm 验证身份（免 token / 免 OTP）
+#   contents: write  → 允许把「升版本 + 更新日志」的提交推回仓库
+permissions:
+  contents: write
+  id-token: write
+
+# 防止两次推送并行发版打架
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码（含全部历史和 tag，用于计算版本）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: 升级 npm（OIDC Trusted Publishing 需要 npm >= 11.5.1）
+        run: npm install -g npm@latest && npm -v
+
+      - name: 自动升版本 + 生成修改日志 + 提交回仓库
+        id: release
+        run: node scripts/release.mjs "${{ github.event.inputs.bump || 'auto' }}"
+
+      - name: 发布到 npm（OIDC 免 token 免 OTP）
+        if: steps.release.outputs.released == 'true'
+        run: npm publish --access public
+
+      - name: 发布结果
+        if: steps.release.outputs.released == 'true'
+        run: echo "已发布 sk-image-waterfall@${{ steps.release.outputs.version }}"
