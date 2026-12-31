@@ -233,10 +233,21 @@ Page({
 
 | 场景 | 操作 | 效果 |
 |---|---|---|
-| **加载更多** | 往 `list` 尾部 `concat` 新数据，`reset-token` **保持不变** | 只渲染新增项，滚动位置不动 |
+| **加载更多** | 用 `concat` 或 `setData` 的数组路径往 `list` 尾部追加，`reset-token` **保持不变** | 只下发新增卡片和受影响的列高，滚动位置不动 |
 | **切换分类 / 搜索 / 刷新** | 更新 `list` 的同时 `reset-token` **改变**（如 +1） | 整体原子替换 + 自动回到顶部，无中间空白闪烁 |
 
-> ⚠️ 常见错误：切换分类时只换了 `list` 却忘了改 `token` → 组件会把新数据当成「变短后重建」，虽然也能显示，但语义不清晰；而若新旧数据长度恰好相等，组件将**不更新**。切换分类请务必改变 `reset-token`。
+替换、重排或修改已有卡片时，同一次 `setData` 也应更新 `reset-token`，组件会重新布局并回到顶部。列表缩短时组件会自动重建。
+
+长列表可以仅下发本页数据。以下示例使用页面的数组路径追加，`list` 绑定到组件的 `list` 属性。
+
+```js
+const start = this.data.list.length
+const patch = {}
+more.forEach((item, index) => {
+  patch[`list[${start + index}]`] = item
+})
+this.setData(patch)
+```
 
 ---
 
@@ -371,7 +382,7 @@ onPullDownRefresh() {
 检查是否改变了 `reset-token`（例如 `token + 1`）。只有 `reset-token` 变化才会触发重建 + 回顶。
 
 **Q3：加载更多时整个列表重新排布 / 闪烁？**
-加载更多必须用 `this.data.list.concat(more)` **在尾部追加**，且 `reset-token` 保持不变。如果你替换了整个 `list` 或改了 `token`，组件会走重建逻辑。
+向原 `list` 尾部追加，并保持 `reset-token` 不变。用 `concat` 或 `setData` 数组路径都可以。列表变短或 `reset-token` 变化时组件会重建。
 
 **Q4：图片被裁切了？**
 组件用 `mode="aspectFill"` 填充预留框以实现「无真实尺寸也零抖动」，因此会按预留比例轻微裁切。若接口能返回真实宽高，可传入更贴近的 `ratios`，或自行扩展组件跳过随机档位。

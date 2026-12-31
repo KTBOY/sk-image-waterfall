@@ -90,6 +90,7 @@
 }
 
 .wf-sk.is-hide {
+  animation: none;
   opacity: 0;
 }
 

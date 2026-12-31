@@ -36,16 +36,16 @@ Component({
   },
 
   observers: {
-    'list, resetToken': function (list, token) {
+    'list.**, resetToken': function (list, token) {
       if (!this._colW) this._colW = this._calcColW()
       list = list || []
-      if (token !== this._token) {
+      if (this._count === undefined || token !== this._token) {
         // 重建（首次渲染 / 切换分类）
         this._token = token
         this._rebuild(list)
       } else if (list.length > this._count) {
         // 追加（加载更多）
-        this._append(list.slice(this._count))
+        this._append(list)
       } else if (list.length < this._count) {
         // 变短/清空 → 重建
         this._rebuild(list)
@@ -53,7 +53,7 @@ Component({
     },
     'columns, gap': function () {
       this._colW = this._calcColW()
-      if (this._token !== undefined) this._rebuild(this.properties.list || [])
+      if (this._count !== undefined) this._rebuild(this.properties.list || [])
     },
   },
 
@@ -68,7 +68,7 @@ Component({
     _emptyCols() {
       const n = Math.max(1, this.properties.columns)
       const cols = []
-      for (let i = 0; i < n; i++) cols.push({ list: [], h: 0 })
+      for (let i = 0; i < n; i++) cols.push({ id: i, list: [], h: 0 })
       return cols
     },
 
@@ -78,73 +78,92 @@ Component({
       return item[key] || ''
     },
 
-    _toCell(item) {
+    _toCell(item, index) {
       const ratios =
         this.properties.ratios && this.properties.ratios.length
           ? this.properties.ratios
           : DEFAULT_RATIOS
-      const idx = this._seq++
-      const ratio = ratios[idx % ratios.length]
+      const ratio = ratios[index % ratios.length]
       const strItem = typeof item === 'string' || typeof item === 'number'
       return {
-        _wfId: idx,
+        _wfId: index,
+        _wfKey: `${this._generation}:${index}`,
         _h: Math.round(this._colW * ratio), // 预留高度：加载前后一致 → 0 抖动
         _loaded: false,
         _src: strItem ? item : this._pick(item, this.properties.imageKey),
         _fallback: strItem ? '' : this._pick(item, this.properties.fallbackKey),
         _title: this.properties.showTitle ? this._pick(item, this.properties.titleKey) : '',
-        _raw: item,
       }
     },
 
-    // 把 items 依次分到当前最矮的一列（只计算不 setData）
-    _distribute(items, cols) {
+    // 依次把新卡片分到当前最矮的一列。
+    _distribute(list, start, heights, addCell) {
       const titleH = this.properties.showTitle ? TITLE_RESERVE : 0
-      items.forEach((item) => {
-        const cell = this._toCell(item)
+      for (let index = start; index < list.length; index++) {
+        if (!(index in list)) continue
+        const cell = this._toCell(list[index], index)
         let min = 0
-        for (let i = 1; i < cols.length; i++) {
-          if (cols[i].h < cols[min].h) min = i
+        for (let i = 1; i < heights.length; i++) {
+          if (heights[i] < heights[min]) min = i
         }
-        cols[min].list.push(cell)
-        cols[min].h += cell._h + titleH
-      })
-      return cols
+        heights[min] += cell._h + titleH
+        addCell(min, cell)
+      }
     },
 
     _rebuild(list) {
-      this._seq = 0
+      this._generation = (this._generation || 0) + 1
       this._count = list.length
-      const cols = this._distribute(list, this._emptyCols())
+      const cols = this._emptyCols()
+      const heights = cols.map((col) => col.h)
+      this._distribute(list, 0, heights, (ci, cell) => cols[ci].list.push(cell))
+      cols.forEach((col, ci) => {
+        col.h = heights[ci]
+      })
       // 0/1 交替确保 scroll-top 值变化能触发回顶
       this.setData({ cols, scrollTop: this.data.scrollTop ? 0 : 1 })
     },
 
-    _append(tail) {
-      const n = Math.max(1, this.properties.columns)
-      let cols = this.data.cols
-      cols =
-        cols && cols.length === n
-          ? cols.map((c) => ({ list: c.list.slice(), h: c.h }))
-          : this._emptyCols()
-      this._distribute(tail, cols)
-      this._count += tail.length
-      this.setData({ cols })
+    _append(list) {
+      const cols = this.data.cols
+      if (cols.length !== Math.max(1, this.properties.columns)) {
+        this._rebuild(list)
+        return
+      }
+
+      const heights = cols.map((col) => col.h)
+      const lengths = cols.map((col) => col.list.length)
+      const patch = {}
+      this._distribute(list, this._count, heights, (ci, cell) => {
+        patch[`cols[${ci}].list[${lengths[ci]++}]`] = cell
+      })
+      this._count = list.length
+      cols.forEach((col, ci) => {
+        if (lengths[ci] !== col.list.length) patch[`cols[${ci}].h`] = heights[ci]
+      })
+      if (Object.keys(patch).length) this.setData(patch)
+    },
+
+    _currentCell({ ci, index, key }) {
+      const col = this.data.cols[ci]
+      const cell = col && col.list[index]
+      return cell && cell._wfKey === key ? cell : null
     },
 
     onLoad(e) {
-      const { ci, index } = e.currentTarget.dataset
-      const col = this.data.cols[ci]
-      if (col && col.list[index] && !col.list[index]._loaded) {
+      const dataset = e.currentTarget.dataset
+      const { ci, index, src } = dataset
+      const cell = this._currentCell(dataset)
+      if (cell && cell._src === src && !cell._loaded) {
         this.setData({ [`cols[${ci}].list[${index}]._loaded`]: true })
       }
     },
 
     onError(e) {
-      const { ci, index } = e.currentTarget.dataset
-      const col = this.data.cols[ci]
-      const cell = col && col.list[index]
-      if (!cell) return
+      const dataset = e.currentTarget.dataset
+      const { ci, index, src } = dataset
+      const cell = this._currentCell(dataset)
+      if (!cell || cell._src !== src || cell._loaded) return
       if (cell._fallback && cell._src !== cell._fallback) {
         this.setData({ [`cols[${ci}].list[${index}]._src`]: cell._fallback })
       } else {
@@ -153,11 +172,10 @@ Component({
     },
 
     onTap(e) {
-      const { ci, index } = e.currentTarget.dataset
-      const col = this.data.cols[ci]
-      const cell = col && col.list[index]
-      if (!cell) return
-      this.triggerEvent('itemtap', { item: cell._raw, index: cell._wfId })
+      const cell = this._currentCell(e.currentTarget.dataset)
+      const list = this.properties.list || []
+      if (!cell || !(cell._wfId in list)) return
+      this.triggerEvent('itemtap', { item: list[cell._wfId], index: cell._wfId })
     },
 
     onLower() {

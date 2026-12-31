@@ -8,25 +8,33 @@
   style="--wf-gap: {{gap}}rpx"
 >
   <view class="wf-body">
-    <view class="wf-col" wx:for="{{cols}}" wx:for-item="col" wx:for-index="ci" wx:key="ci">
+    <view class="wf-col" wx:for="{{cols}}" wx:for-item="col" wx:for-index="ci" wx:key="id">
       <view
         class="wf-cell"
         wx:for="{{col.list}}"
         wx:for-item="cell"
-        wx:key="_wfId"
+        wx:key="_wfKey"
         data-ci="{{ci}}"
         data-index="{{index}}"
+        data-key="{{cell._wfKey}}"
         bindtap="onTap"
       >
         <view class="wf-imgwrap" style="height: {{cell._h}}rpx">
           <view class="wf-sk {{cell._loaded ? 'is-hide' : ''}}"></view>
+          <!-- 图片源回退时按新地址重建图片节点，旧节点的事件仍携带旧地址。 -->
           <image
+            wx:for="{{[cell._src]}}"
+            wx:for-item="src"
+            wx:for-index="srcIndex"
+            wx:key="*this"
             class="wf-img {{cell._loaded ? 'is-show' : ''}}"
-            src="{{cell._src}}"
+            src="{{src}}"
             mode="aspectFill"
             lazy-load
             data-ci="{{ci}}"
             data-index="{{index}}"
+            data-key="{{cell._wfKey}}"
+            data-src="{{src}}"
             bindload="onLoad"
             binderror="onError"
           />

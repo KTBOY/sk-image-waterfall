@@ -98,7 +98,7 @@ Page({
 
 ### 约定（重要）
 
-- **加载更多** → 往 `list` 尾部 `concat` 新数据，`reset-token` 保持不变，组件只渲染新增部分。
+- **加载更多** → 用 `concat` 或 `setData` 的 `list[旧长度+i]` 路径向 `list` 尾部追加，`reset-token` 保持不变。组件只下发新卡片和受影响的列高。
 - **切换分类 / 搜索** → 更新 `list` 的同时**改变 `reset-token`**（如 +1），组件整体重建并回到顶部。
 
 ## 属性 Props
@@ -169,7 +169,7 @@ Page({
 'https://.../pic.jpg'
 ```
 
-`itemtap` 返回的 `item` 即原始元素，业务字段原样透传。
+`itemtap` 的 `index` 为原列表下标。`item` 从当前 `list` 取出，包含完整业务字段。
 
 ## 说明与取舍
 
